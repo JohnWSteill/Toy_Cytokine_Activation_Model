@@ -64,7 +64,7 @@ def fit_parameters(data):
         initial_guess,
         args=(data["time"].values, data["A"].values, data["C"].values),
         bounds=(0, np.inf),
-        ftol=1e-10,  # Tighter convergence
+        ftol=1e-10,
         xtol=1e-10,
         max_nfev=5000,
     )
