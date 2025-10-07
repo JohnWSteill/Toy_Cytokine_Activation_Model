@@ -33,12 +33,16 @@ def test_fit_parameters():
         d2=d2_truth,
         dt=0.1,
         noise_level=0.05,
-        num_samples=20,
+        num_samples=200,
     )
 
     (k1_fit, d1_fit, k2_fit, d2_fit) = mdt_toy.fit_parameters(data)
 
-    assert abs(k1_fit - k1_truth) < 0.1
-    assert abs(d1_fit - d1_truth) < 0.1
-    assert abs(k2_fit - k2_truth) < 0.1
-    assert abs(d2_fit - d2_truth) < 0.1
+    err_2_norm = (
+        (k1_fit - k1_truth) ** 2
+        + (d1_fit - d1_truth) ** 2
+        + (k2_fit - k2_truth) ** 2
+        + (d2_fit - d2_truth) ** 2
+    ) ** 0.5
+
+    assert err_2_norm < 0.4

@@ -42,3 +42,30 @@ def create_synthetic_data(
     A = solution.y[0] + np.random.normal(0, noise_level, size=num_samples)
     C = solution.y[1] + np.random.normal(0, noise_level, size=num_samples)
     return pd.DataFrame({"time": solution.t, "A": A, "C": C})
+
+
+def fit_parameters(data):
+    from scipy.optimize import least_squares
+
+    def residuals(params, t, A_obs, C_obs):
+        k1, d1, k2, d2 = params
+        sol = solve_ivp(
+            lambda t, y: ode_system(t, y, k1, d1, k2, d2, K_C=1.0),
+            t_span=(t.min(), t.max()),
+            y0=[A_obs[0], C_obs[0]],
+            t_eval=t,
+        )
+        A_sim, C_sim = sol.y
+        return np.concatenate([(A_sim - A_obs), (C_sim - C_obs)])
+
+    initial_guess = [0.4, 0.1, 0.2, 0.05]
+    result = least_squares(
+        residuals,
+        initial_guess,
+        args=(data["time"].values, data["A"].values, data["C"].values),
+        bounds=(0, np.inf),
+        ftol=1e-10,  # Tighter convergence
+        xtol=1e-10,
+        max_nfev=5000,
+    )
+    return result.x  # Returns fitted parameters (k1, d1, k2, d2)
