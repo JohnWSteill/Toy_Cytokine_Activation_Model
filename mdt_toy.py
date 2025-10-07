@@ -21,6 +21,14 @@ def create_synthetic_data(
     noise_level=0.01,
     num_samples=100,
 ):
+    """
+    TODO:
+    * Docstring
+    * Add input checks
+    * Use random seed for reproducibility
+    * Add explanation for K_C scaling choice
+    * Add type hints
+    """
 
     t_max = dt * (num_samples - 1)
 

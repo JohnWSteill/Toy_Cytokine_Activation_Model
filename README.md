@@ -1,15 +1,14 @@
-# Minimal Mechanistic Modeling Interview Exercise
+# Minimal Mechanistic Mode- $k_2$ is the **cytokine production rate** per unit activation.  
+- $d_2$ is the **cytokine decay/clearance rate**.view Exercise
 
 Brief: Create a demo that explores concepts in creating a Medical Digital Twin (MDT).
 
-## Plan
+## Workflow
 
-I would like to explore coding up a minimal Activation/Cytokine feedback model: 
-* Specify a toy ODE model
-* Implement with Scipy
-* Fit to synthetic data
-* Run a virtual cohort with parameter variability
-* Plot results with Matplotlib
+1. ✅ Implement ODE model and generate synthetic data
+2. Fit parameters (k1, d1, k2, d2) to synthetic patient time-course using `scipy.optimize`
+3. Run virtual cohort: Monte Carlo simulation with ±20% parameter variability
+4. Visualize: Patient fit + cohort uncertainty bands (median, IQR)
 
 ## Model
 
@@ -23,8 +22,8 @@ where:
 
 - $A(t)$ is the **activation level** of an immune-cell population (0 = resting, 1 = fully active).  
 - $C(t)$ is the **cytokine concentration** driving activation.  
-- $k_1$ is the **maximum activation rate constant**.  
-- $K_C$ is the **half-saturation constant**, describing cytokine sensitivity.  
+- $k_1$ is the **activation rate constant**.  
+- $K_C$ is the **half-saturation constant**, describing cytokine sensitivity. (Scaled to 1 in this demo.) 
 - $d_1$ is the **deactivation rate constant**.  
 - $k_2$ is the **cytokine production rate** per unit activation.  
 - $d_2$ is the **cytokine decay/clearance rate**.  
