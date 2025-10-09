@@ -109,7 +109,7 @@ def fit_parameters(data, d1=D1_POPULATION, d2=D2_POPULATION):
 
 def perform_cohort_study(
     num_patients=100,
-    jitter=0.2,
+    param_variability=0.33,
     k1_mean=0.5,
     k2_mean=0.3,
     d1=D1_POPULATION,
@@ -120,11 +120,12 @@ def perform_cohort_study(
     random_seed=42,
 ):
     """
-    Perform a virtual cohort study of patients with jittered parameters.
+    Perform a virtual cohort study of patients with variable parameters.
 
     Args:
         num_patients: Number of simulated patients
-        jitter: Fractional jitter to apply to k1 and k2 (e.g., 0.2 for ±20%)
+        param_variability: Fractional parameter variability
+                          (e.g., 0.2 for ±20%)
         k1_mean: Mean activation rate constant
         k2_mean: Mean cytokine production rate
         d1: Deactivation rate constant (fixed)
@@ -146,14 +147,18 @@ def perform_cohort_study(
     fit_error_sq = np.zeros((num_patients, 1))
 
     for patient_id in range(num_patients):
-        # Jitter parameters for each patient
-        k1_jittered = k1_mean * (1 + np.random.uniform(-jitter, jitter))
-        k2_jittered = k2_mean * (1 + np.random.uniform(-jitter, jitter))
+        # Sample parameters for each patient from population distribution
+        k1_patient = k1_mean * (
+            1 + np.random.uniform(-param_variability, param_variability)
+        )
+        k2_patient = k2_mean * (
+            1 + np.random.uniform(-param_variability, param_variability)
+        )
 
         # Generate synthetic data for the patient (no seed per patient)
         patient_data = create_synthetic_data(
-            k1=k1_jittered,
-            k2=k2_jittered,
+            k1=k1_patient,
+            k2=k2_patient,
             d1=d1,
             d2=d2,
             dt=dt,
@@ -165,8 +170,8 @@ def perform_cohort_study(
         cohort_data.append(patient_data)
         # Fit parameters to the synthetic data
         k1_fit, k2_fit = fit_parameters(patient_data, d1=d1, d2=d2)
-        fit_error_sq[patient_id, 0] = (k1_fit - k1_jittered) ** 2 + (
-            k2_fit - k2_jittered
+        fit_error_sq[patient_id, 0] = (k1_fit - k1_patient) ** 2 + (
+            k2_fit - k2_patient
         ) ** 2
 
     # Concatenate all patient data into one DataFrame
@@ -175,83 +180,97 @@ def perform_cohort_study(
     return fit_error_sq.mean() ** 0.5, cohort_data
 
 
-def plot_fan(
+def plot_combined_fan(
     data,
     rms_error,
-    value_col,
     k1_mean,
     k2_mean,
     d1,
     d2,
     time_col="time",
-    group_col="patient_id",
-    file_name="fan_plot.png",
+    file_name="fan_plot_combined.png",
 ):
+    """
+    Plot both A and C on the same figure with IQR bands.
+    """
     import matplotlib.pyplot as plt
 
-    # Create new figure for each plot
-    plt.figure(figsize=(10, 6))
+    plt.figure(figsize=(8, 6))
 
-    summary = (
-        data.groupby(time_col)[value_col]
-        .agg(
-            median="median",
-            q1=lambda x: np.percentile(x, 25),
-            q3=lambda x: np.percentile(x, 75),
+    # Colors for A and C
+    colors = {"A": "blue", "C": "red"}
+    linestyles = {"A": "-", "C": "--"}
+
+    for value_col in ["A", "C"]:
+        summary = (
+            data.groupby(time_col)[value_col]
+            .agg(
+                median="median",
+                q1=lambda x: np.percentile(x, 25),
+                q3=lambda x: np.percentile(x, 75),
+            )
+            .reset_index()
         )
-        .reset_index()
-    )
 
-    plt.fill_between(
-        summary[time_col],
-        summary["q1"],
-        summary["q3"],
-        color="lightblue",
-        alpha=0.5,
-        label="IQR (25-75%)",
-    )
-    plt.plot(
-        summary[time_col],
-        summary["median"],
-        color="blue",
-        linewidth=2,
-        label="Median",
-    )
+        color = colors[value_col]
+
+        # Plot IQR band
+        plt.fill_between(
+            summary[time_col],
+            summary["q1"],
+            summary["q3"],
+            color=color,
+            alpha=0.2,
+            label=f"{value_col} IQR (25-75%)",
+        )
+
+        # Plot median line
+        plt.plot(
+            summary[time_col],
+            summary["median"],
+            color=color,
+            linewidth=2.5,
+            linestyle=linestyles[value_col],
+            label=f"{value_col} Median",
+        )
+
     plt.xlabel("Time")
-    plt.ylabel(value_col)
-    plt.title(f"Virtual Cohort: {value_col}(t)")
-    plt.legend()
+    plt.ylabel("Concentration (dimensionless)")
+    plt.title("Virtual Cohort: Activation (A) and Cytokine (C) Dynamics")
+    plt.legend(loc="upper right", framealpha=0.9)
     plt.grid(True, alpha=0.3)
+    plt.xlim(0, 10)
 
-    # Add parameter info box
+    # Add parameter info box below the legend on the right
     param_text = "Parameters:\n"
-    param_text += f"k₁ = {k1_mean:.3f} (fitted)\n"
-    param_text += f"k₂ = {k2_mean:.3f} (fitted)\n"
-    param_text += f"d₁ = {d1:.3f} (fixed)\n"
-    param_text += f"d₂ = {d2:.3f} (fixed)\n"
+    param_text += f"k₁ = {k1_mean:.3f}\n"
+    param_text += f"k₂ = {k2_mean:.3f}\n"
+    param_text += f"d₁ = {d1:.3f}\n"
+    param_text += f"d₂ = {d2:.3f}\n"
     param_text += f"RMSE = {rms_error:.4f}"
 
     plt.text(
-        0.02,
         0.98,
+        0.80,
         param_text,
         transform=plt.gca().transAxes,
         fontsize=9,
         verticalalignment="top",
+        horizontalalignment="right",
         bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.5),
     )
 
     plt.tight_layout()
-    plt.savefig(file_name, dpi=150)
-    plt.close()  # Close figure to prevent overlap
+    plt.savefig(file_name, dpi=300, bbox_inches="tight")
+    plt.close()
 
 
 if __name__ == "__main__":
     # Parameters - scaled so equilibrium stays in [0,1]
     # For steady state: A ≈ k2/d2 * C, C ≈ k1/(d1+...)
     # Keep k1, k2 < d1, d2 to prevent unbounded growth
-    k1_mean = 0.15  # Reduced from 0.5
-    k2_mean = 0.08  # Reduced from 0.3
+    k1_mean = 0.15
+    k2_mean = 0.08
     d1 = D1_POPULATION
     d2 = D2_POPULATION
 
@@ -265,23 +284,35 @@ if __name__ == "__main__":
     )
     print(f"Cohort fitting RMSE (k1,k2): {rmse:.4f}")
 
-    plot_fan(
+    # Generate combined plot with both A and C
+    plot_combined_fan(
         cohort_data,
         rmse,
-        value_col="A",
         k1_mean=k1_mean,
         k2_mean=k2_mean,
         d1=d1,
         d2=d2,
-        file_name="fan_plot_A.png",
+        file_name="fan_plot_combined.png",
     )
-    plot_fan(
-        cohort_data,
-        rmse,
-        value_col="C",
-        k1_mean=k1_mean,
-        k2_mean=k2_mean,
-        d1=d1,
-        d2=d2,
-        file_name="fan_plot_C.png",
-    )
+
+    # Optionally, still generate individual plots
+    # plot_fan(
+    #     cohort_data,
+    #     rmse,
+    #     value_col="A",
+    #     k1_mean=k1_mean,
+    #     k2_mean=k2_mean,
+    #     d1=d1,
+    #     d2=d2,
+    #     file_name="fan_plot_A.png",
+    # )
+    # plot_fan(
+    #     cohort_data,
+    #     rmse,
+    #     value_col="C",
+    #     k1_mean=k1_mean,
+    #     k2_mean=k2_mean,
+    #     d1=d1,
+    #     d2=d2,
+    #     file_name="fan_plot_C.png",
+    # )
