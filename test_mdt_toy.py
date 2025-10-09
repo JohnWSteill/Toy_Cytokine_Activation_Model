@@ -6,9 +6,7 @@ def test_create_synthetic_data():
         A_0=0.2,
         C_0=0.4,
         k1=0.3,
-        d1=0.2,
         k2=0.5,
-        d2=0.1,
         dt=0.1,
         noise_level=0.05,
         num_samples=100,
@@ -19,30 +17,32 @@ def test_create_synthetic_data():
 
 
 def test_fit_parameters():
+    # True patient-specific parameters
     k1_truth = 0.3
-    d1_truth = 0.2
     k2_truth = 0.5
-    d2_truth = 0.1
+
+    # Population constants (same as defaults)
+    d1 = mdt_toy.D1_POPULATION
+    d2 = mdt_toy.D2_POPULATION
 
     data = mdt_toy.create_synthetic_data(
         A_0=0.2,
         C_0=0.4,
         k1=k1_truth,
-        d1=d1_truth,
         k2=k2_truth,
-        d2=d2_truth,
+        d1=d1,
+        d2=d2,
         dt=0.1,
         noise_level=0.05,
-        num_samples=200,
+        num_samples=100,
     )
 
-    (k1_fit, d1_fit, k2_fit, d2_fit) = mdt_toy.fit_parameters(data)
+    (k1_fit, k2_fit) = mdt_toy.fit_parameters(data, d1=d1, d2=d2)
 
-    err_2_norm = (
-        (k1_fit - k1_truth) ** 2
-        + (d1_fit - d1_truth) ** 2
-        + (k2_fit - k2_truth) ** 2
-        + (d2_fit - d2_truth) ** 2
-    ) ** 0.5
-
-    assert err_2_norm < 0.4
+    # Check that fitted parameters are close to truth
+    assert (
+        abs(k1_fit - k1_truth) < 0.1
+    ), f"k1: expected {k1_truth}, got {k1_fit}"
+    assert (
+        abs(k2_fit - k2_truth) < 0.1
+    ), f"k2: expected {k2_truth}, got {k2_fit}"

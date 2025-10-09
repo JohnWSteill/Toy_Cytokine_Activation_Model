@@ -19,15 +19,21 @@ where:
 
 - $A(t)$ is the **activation level** of an immune-cell population (0 = resting, 1 = fully active).  
 - $C(t)$ is the **cytokine concentration** driving activation.  
-- $K_C$ is the **half-saturation constant**, describing cytokine sensitivity. (Scaled to 1 in this demo.) 
-- $k_1$ is the **activation rate constant**.  
-- $d_1$ is the **deactivation rate constant**.  
-- $k_2$ is the **cytokine production rate** per unit activation.  
-- $d_2$ is the **cytokine decay/clearance rate**.  
+- $K_C$ is the **half-saturation constant**, describing cytokine sensitivity (fixed at 1.0).
+- $k_1$ is the **activation rate constant** (patient-specific, fitted).  
+- $d_1$ is the **deactivation rate constant** (population constant, fixed at 0.2).  
+- $k_2$ is the **cytokine production rate** per unit activation (patient-specific, fitted).  
+- $d_2$ is the **cytokine decay/clearance rate** (population constant, fixed at 0.1).
+
+### Model Assumptions
+
+**Fixed (population) parameters:** Decay/clearance rates ($d_1$, $d_2$) are assumed universal across patients, representing fundamental biological processes.
+
+**Fitted (patient-specific) parameters:** Activation/production rates ($k_1$, $k_2$) capture individual immune response characteristics and are personalized via data fitting.
  
 ## Workflow
 
 1. ✅ Implement ODE model and generate synthetic data
-2. Fit parameters (k1, d1, k2, d2) to synthetic patient time-course using `scipy.optimize`
+2. ✅ Fit patient-specific parameters ($k_1$, $k_2$) to synthetic patient time-course using `scipy.optimize`
 3. Run virtual cohort: Monte Carlo simulation with ±20% parameter variability
 4. Visualize: Patient fit + cohort uncertainty bands (median, IQR)
