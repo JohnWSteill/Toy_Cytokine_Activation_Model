@@ -1,4 +1,10 @@
-# Minimal Mechanistic Modeling Interview Exercise
+# Minimal Mechanistic Modeling In## Cohort Study
+
+We will perform a virtual cohort study of 100 "patients."
+
+For each simulated patient, the parameters ($k_1$, $k_2$) will be sampled from a population distribution with ±33% variability to represent individual differences in activation and cytokine production rates. Synthetic observation noise will be added, and each patient's parameters will then be re-estimated by solving the inverse fitting problem.
+
+We will summarize the fitting performance across the cohort and visualize population trends using fan plots, showing the median and interquartile range (IQR) trajectories for both activation and cytokine concentration. Exercise
 
 Brief: Create a demo that explores concepts in creating a Medical Digital Twin (MDT).
 
@@ -39,9 +45,3 @@ For each simulated patient, the parameters ($k_1$, $k_2$) will be randomly jitte
 
 We will summarize the fitting performance across the cohort and visualize population trends using fan plots, showing the median and interquartile range (IQR) trajectories for both activation and cytokine concentration.
  
-## Workflow
-
-1. ✅ Implement ODE model and generate synthetic data
-2. ✅ Fit patient-specific parameters ($k_1$, $k_2$) to synthetic patient time-course using `scipy.optimize`
-3. Run virtual cohort: Monte Carlo simulation with ±20% parameter variability
-4. Visualize: Patient fit + cohort uncertainty bands (median, IQR)

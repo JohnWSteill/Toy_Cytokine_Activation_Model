@@ -1,0 +1,54 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,graphicx,geometry}
+\usepackage{placeins}  % For \FloatBarrier
+\geometry{margin=1in}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+
+\title{Toy Mechanistic Model of Cytokine Activation}
+\author{John W. Steill}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section*{Motivation}
+
+This short example illustrates the workflow of building and visualizing a minimal mechanistic model relevant to the concept of a medical digital twin.  
+The goal is not biological realism, but to demonstrate the steps of formulating a feedback model, fitting parameters to data, and visualizing cohort variability in a clear, reproducible way.
+
+\section*{Model and Simulation}
+
+The toy immune activation model consists of two coupled ordinary differential equations describing a positive feedback loop between cell activation $A(t)$ and cytokine concentration $C(t)$:
+
+\[
+\frac{dA}{dt} = k_1 \frac{C}{K_C + C} - d_1 A, \qquad
+\frac{dC}{dt} = k_2 A - d_2 C.
+\]
+
+Here, $A(t)$ is the activation level (0 = resting, 1 = fully active) and $C(t)$ is the cytokine concentration driving activation.  
+$k_1$ and $k_2$ control activation and cytokine production rates, while $d_1$ and $d_2$ represent deactivation and decay rates.  
+For simplicity, $K_C$ is scaled to 1 and $d_1,d_2$ are held fixed.  
+Synthetic data were generated with Gaussian noise and the parameters $k_1$ and $k_2$ were re-estimated by least-squares fitting for each simulated ``patient.''
+
+\section*{Cohort Study}
+
+A virtual cohort of 100 patients was created by sampling $k_1$ and $k_2$ from a population distribution with $\pm33\%$ variability to represent inter-individual differences in activation and cytokine production.  
+Each case was fit independently, and population statistics were computed to summarize variability.  
+The resulting median and interquartile (25--75\%) trajectories are shown below.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.8\linewidth]{fan_plot_combined.png}
+\caption{Median (solid lines) and interquartile ranges (shaded regions) for activation $A(t)$ (blue) and cytokine $C(t)$ (red) across 100 simulated patients.  
+Parameter variability: $k_1,k_2 \pm33\%$; fixed $d_1=0.2$, $d_2=0.1$.}
+\end{figure}
+
+\FloatBarrier
+
+\section*{Remarks}
+
+This small exercise demonstrates how mechanistic models can be parameterized, personalized, and scaled to a virtual population for uncertainty visualization.  
+Although simplified, it captures the essential steps of a medical digital twin workflow: model definition, calibration, and cohort simulation.
+
+\end{document}

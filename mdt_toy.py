@@ -1,19 +1,39 @@
 from scipy.integrate import solve_ivp
+from scipy.optimize import least_squares
 import numpy as np
 import pandas as pd
 
 
-# Population-level constants (universal across patients)
+# Population constants (fixed across all patients)
 D1_POPULATION = 0.2  # Deactivation rate constant
 D2_POPULATION = 0.1  # Cytokine decay/clearance rate
 K_C = 1.0  # Half-saturation constant (scaled)
 
-# Default initial conditions (scaled to [0,1] range)
-A_0_DEFAULT = 0.1  # Start with low activation
+# Default initial conditions
+A_0_DEFAULT = 0.1
 C_0_DEFAULT = 0.6
 
 
 def ode_system(t, y, k1, k2, d1=D1_POPULATION, d2=D2_POPULATION, K_C=K_C):
+    """
+    Coupled ODEs for immune activation and cytokine dynamics.
+
+    Implements:
+        dA/dt = k1 * C/(K_C + C) - d1 * A
+        dC/dt = k2 * A - d2 * C
+
+    Args:
+        t: Time (required by solve_ivp, not used in autonomous system)
+        y: State vector [A, C]
+        k1: Activation rate constant
+        k2: Cytokine production rate constant
+        d1: Deactivation rate constant
+        d2: Cytokine clearance rate constant
+        K_C: Half-saturation constant for Michaelis-Menten kinetics
+
+    Returns:
+        List of derivatives [dA/dt, dC/dt]
+    """
     A, C = y
     dA_dt = k1 * C / (K_C + C) - d1 * A
     dC_dt = k2 * A - d2 * C
@@ -81,7 +101,6 @@ def fit_parameters(data, d1=D1_POPULATION, d2=D2_POPULATION):
     Returns:
         Tuple of (k1, k2) fitted parameters
     """
-    from scipy.optimize import least_squares
 
     def residuals(params, t, A_obs, C_obs):
         k1, k2 = params
@@ -94,7 +113,7 @@ def fit_parameters(data, d1=D1_POPULATION, d2=D2_POPULATION):
         A_sim, C_sim = sol.y
         return np.concatenate([(A_sim - A_obs), (C_sim - C_obs)])
 
-    initial_guess = [0.4, 0.3]  # k1, k2
+    initial_guess = [0.4, 0.3]
     result = least_squares(
         residuals,
         initial_guess,
@@ -104,7 +123,7 @@ def fit_parameters(data, d1=D1_POPULATION, d2=D2_POPULATION):
         xtol=1e-10,
         max_nfev=5000,
     )
-    return tuple(result.x)  # Returns fitted parameters (k1, k2)
+    return tuple(result.x)
 
 
 def perform_cohort_study(
@@ -136,10 +155,10 @@ def perform_cohort_study(
         random_seed: Random seed for reproducibility
 
     Returns:
-        Timecourse DataFrame with columns ['patient_id', 'time', 'A', 'C']
-        Fitting performance summary statistics: rmse for (k1,k2)
+        Tuple: (rmse, cohort_data)
+            - rmse: Root mean squared error of parameter fits
+            - cohort_data: DataFrame with ['patient_id', 'time', 'A', 'C']
     """
-    # Set seed once at the start
     if random_seed is not None:
         np.random.seed(random_seed)
 
@@ -147,7 +166,6 @@ def perform_cohort_study(
     fit_error_sq = np.zeros((num_patients, 1))
 
     for patient_id in range(num_patients):
-        # Sample parameters for each patient from population distribution
         k1_patient = k1_mean * (
             1 + np.random.uniform(-param_variability, param_variability)
         )
@@ -155,7 +173,6 @@ def perform_cohort_study(
             1 + np.random.uniform(-param_variability, param_variability)
         )
 
-        # Generate synthetic data for the patient (no seed per patient)
         patient_data = create_synthetic_data(
             k1=k1_patient,
             k2=k2_patient,
@@ -164,17 +181,16 @@ def perform_cohort_study(
             dt=dt,
             noise_level=noise_level,
             num_samples=num_samples,
-            random_seed=None,  # Don't set seed per patient
+            random_seed=None,
         )
         patient_data["patient_id"] = patient_id
         cohort_data.append(patient_data)
-        # Fit parameters to the synthetic data
+
         k1_fit, k2_fit = fit_parameters(patient_data, d1=d1, d2=d2)
         fit_error_sq[patient_id, 0] = (k1_fit - k1_patient) ** 2 + (
             k2_fit - k2_patient
         ) ** 2
 
-    # Concatenate all patient data into one DataFrame
     cohort_data = pd.concat(cohort_data, ignore_index=True)
 
     return fit_error_sq.mean() ** 0.5, cohort_data
@@ -191,13 +207,23 @@ def plot_combined_fan(
     file_name="fan_plot_combined.png",
 ):
     """
-    Plot both A and C on the same figure with IQR bands.
+    Plot activation and cytokine trajectories with population statistics.
+
+    Creates a fan plot showing median and IQR (25-75%) for both A(t) and C(t)
+    across a virtual patient cohort.
+
+    Args:
+        data: DataFrame with columns ['patient_id', 'time', 'A', 'C']
+        rms_error: RMSE of parameter fitting across cohort
+        k1_mean, k2_mean: Mean activation/production rate constants
+        d1, d2: Fixed deactivation/clearance rate constants
+        time_col: Name of time column in data
+        file_name: Output filename for figure
     """
     import matplotlib.pyplot as plt
 
     plt.figure(figsize=(8, 6))
 
-    # Colors for A and C
     colors = {"A": "blue", "C": "red"}
     linestyles = {"A": "-", "C": "--"}
 
@@ -214,7 +240,6 @@ def plot_combined_fan(
 
         color = colors[value_col]
 
-        # Plot IQR band
         plt.fill_between(
             summary[time_col],
             summary["q1"],
@@ -224,7 +249,6 @@ def plot_combined_fan(
             label=f"{value_col} IQR (25-75%)",
         )
 
-        # Plot median line
         plt.plot(
             summary[time_col],
             summary["median"],
@@ -241,7 +265,6 @@ def plot_combined_fan(
     plt.grid(True, alpha=0.3)
     plt.xlim(0, 10)
 
-    # Add parameter info box below the legend on the right
     param_text = "Parameters:\n"
     param_text += f"k₁ = {k1_mean:.3f}\n"
     param_text += f"k₂ = {k2_mean:.3f}\n"
@@ -266,25 +289,21 @@ def plot_combined_fan(
 
 
 if __name__ == "__main__":
-    # Parameters - scaled so equilibrium stays in [0,1]
-    # For steady state: A ≈ k2/d2 * C, C ≈ k1/(d1+...)
-    # Keep k1, k2 < d1, d2 to prevent unbounded growth
     k1_mean = 0.15
     k2_mean = 0.08
     d1 = D1_POPULATION
     d2 = D2_POPULATION
 
     rmse, cohort_data = perform_cohort_study(
-        num_patients=200,  # More patients for smoother statistics
+        num_patients=200,
         k1_mean=k1_mean,
         k2_mean=k2_mean,
         d1=d1,
         d2=d2,
-        noise_level=0.01,  # Lower noise for cleaner signals
+        noise_level=0.01,
     )
     print(f"Cohort fitting RMSE (k1,k2): {rmse:.4f}")
 
-    # Generate combined plot with both A and C
     plot_combined_fan(
         cohort_data,
         rmse,
@@ -294,25 +313,3 @@ if __name__ == "__main__":
         d2=d2,
         file_name="fan_plot_combined.png",
     )
-
-    # Optionally, still generate individual plots
-    # plot_fan(
-    #     cohort_data,
-    #     rmse,
-    #     value_col="A",
-    #     k1_mean=k1_mean,
-    #     k2_mean=k2_mean,
-    #     d1=d1,
-    #     d2=d2,
-    #     file_name="fan_plot_A.png",
-    # )
-    # plot_fan(
-    #     cohort_data,
-    #     rmse,
-    #     value_col="C",
-    #     k1_mean=k1_mean,
-    #     k2_mean=k2_mean,
-    #     d1=d1,
-    #     d2=d2,
-    #     file_name="fan_plot_C.png",
-    # )
