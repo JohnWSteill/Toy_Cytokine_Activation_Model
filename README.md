@@ -1,21 +1,10 @@
-# Minimal Mechanistic Modeling In## Cohort Study
+# Minimal Mechanistic Modeling Interview Exercise
 
-We will perform a virtual cohort study of 100 "patients."
-
-For each simulated patient, the parameters ($k_1$, $k_2$) will be sampled from a population distribution with ±33% variability to represent individual differences in activation and cytokine production rates. Synthetic observation noise will be added, and each patient's parameters will then be re-estimated by solving the inverse fitting problem.
-
-We will summarize the fitting performance across the cohort and visualize population trends using fan plots, showing the median and interquartile range (IQR) trajectories for both activation and cytokine concentration. Exercise
-
-Brief: Create a demo that explores concepts in creating a Medical Digital Twin (MDT).
-
-## Plan
-
-I would like to explore coding a minimal Activation/Cytokine feedback model.
-
+Brief: Create a demo that explores concepts in creating a Medical Digital Twin (MDT). 
 
 ## Model
 
-The toy immune-activation model consists of two coupled ordinary differential equations:
+Here we explore coding a minimal Activation/Cytokine feedback model. The toy immune-activation model consists of two coupled ordinary differential equations:
 
 $\frac{dA}{dt} = k_1 \, \frac{C}{K_C + C} - d_1 A$
 
@@ -41,7 +30,7 @@ where:
 
 We will perform a virtual cohort study of 100 “patients.”
 
-For each simulated patient, the parameters ($k_1$, $k_2$) will be randomly jittered by ±20 % to represent individual variability in activation and cytokine production rates. Synthetic observation noise will be added, and each patient’s parameters will then be re-estimated by solving the inverse fitting problem.
+For each simulated patient, the parameters ($k_1$, $k_2$) will be randomly varied by ±30 % to represent individual variability in activation and cytokine production rates. Synthetic observation noise will be added, and each patient’s parameters will then be re-estimated by solving the inverse fitting problem.
 
 We will summarize the fitting performance across the cohort and visualize population trends using fan plots, showing the median and interquartile range (IQR) trajectories for both activation and cytokine concentration.
  
