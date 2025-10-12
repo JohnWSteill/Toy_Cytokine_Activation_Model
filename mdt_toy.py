@@ -1,8 +1,9 @@
 from scipy.integrate import solve_ivp
 from scipy.optimize import least_squares
 import numpy as np
-import pandas as pd
-
+import subprocess
+from dataclasses import dataclass
+from typing import Any
 
 # Population constants (fixed across all patients)
 D1_POPULATION = 0.2  # Deactivation rate constant
@@ -12,6 +13,25 @@ K_C = 1.0  # Half-saturation constant (scaled)
 # Default initial conditions
 A_0_DEFAULT = 0.1
 C_0_DEFAULT = 0.6
+
+
+@dataclass
+class SimulationData:
+    """
+    Represents simulation data with time series for activation and
+    cytokine levels. This abstraction decouples the domain model from
+    specific data representations (e.g., DataFrame format) following
+    the Dependency Inversion Principle.
+    """
+
+    t: np.ndarray  # Time points
+    A: np.ndarray  # Activation levels
+    C: np.ndarray  # Cytokine concentrations
+    meta: dict[str, Any] | None = None  # Optional metadata
+
+    def __len__(self) -> int:
+        """Return number of time points."""
+        return len(self.t)
 
 
 def ode_system(t, y, k1, k2, d1=D1_POPULATION, d2=D2_POPULATION, K_C=K_C):
@@ -51,7 +71,7 @@ def create_synthetic_data(
     noise_level=0.01,
     num_samples=100,
     random_seed=None,
-):
+) -> SimulationData:
     """
     Generate synthetic time-series data from the immune activation model.
 
@@ -68,7 +88,7 @@ def create_synthetic_data(
         random_seed: Random seed for reproducibility (if None, no seed set)
 
     Returns:
-        DataFrame with columns ['time', 'A', 'C']
+        SimulationData with time series and metadata
     """
     if random_seed is not None:
         np.random.seed(random_seed)
@@ -84,17 +104,28 @@ def create_synthetic_data(
 
     A = solution.y[0] + np.random.normal(0, noise_level, size=num_samples)
     C = solution.y[1] + np.random.normal(0, noise_level, size=num_samples)
-    return pd.DataFrame({"time": solution.t, "A": A, "C": C})
+
+    meta = {
+        "k1": k1,
+        "k2": k2,
+        "d1": d1,
+        "d2": d2,
+        "A_0": A_0,
+        "C_0": C_0,
+        "noise_level": noise_level,
+    }
+
+    return SimulationData(t=solution.t, A=A, C=C, meta=meta)
 
 
-def fit_parameters(data, d1=D1_POPULATION, d2=D2_POPULATION):
+def fit_parameters(data: SimulationData, d1=D1_POPULATION, d2=D2_POPULATION):
     """
     Fit patient-specific parameters (k1, k2) to observed data.
 
     Decay rates (d1, d2) are treated as fixed population constants.
 
     Args:
-        data: DataFrame with columns ['time', 'A', 'C']
+        data: SimulationData with observed time series
         d1: Deactivation rate constant (fixed)
         d2: Cytokine clearance rate (fixed)
 
@@ -117,7 +148,7 @@ def fit_parameters(data, d1=D1_POPULATION, d2=D2_POPULATION):
     result = least_squares(
         residuals,
         initial_guess,
-        args=(data["time"].values, data["A"].values, data["C"].values),
+        args=(data.t, data.A, data.C),
         bounds=(0, np.inf),
         ftol=1e-10,
         xtol=1e-10,
@@ -155,14 +186,14 @@ def perform_cohort_study(
         random_seed: Random seed for reproducibility
 
     Returns:
-        Tuple: (rmse, cohort_data)
+        Tuple: (rmse, cohort_simulations)
             - rmse: Root mean squared error of parameter fits
-            - cohort_data: DataFrame with ['patient_id', 'time', 'A', 'C']
+            - cohort_simulations: List of SimulationData objects per patient
     """
     if random_seed is not None:
         np.random.seed(random_seed)
 
-    cohort_data = []
+    cohort_simulations = []
     fit_error_sq = np.zeros((num_patients, 1))
 
     for patient_id in range(num_patients):
@@ -173,7 +204,7 @@ def perform_cohort_study(
             1 + np.random.uniform(-param_variability, param_variability)
         )
 
-        patient_data = create_synthetic_data(
+        patient_simulation = create_synthetic_data(
             k1=k1_patient,
             k2=k2_patient,
             d1=d1,
@@ -183,79 +214,91 @@ def perform_cohort_study(
             num_samples=num_samples,
             random_seed=None,
         )
-        patient_data["patient_id"] = patient_id
-        cohort_data.append(patient_data)
 
-        k1_fit, k2_fit = fit_parameters(patient_data, d1=d1, d2=d2)
+        # Add patient_id to metadata
+        if patient_simulation.meta is None:
+            patient_simulation.meta = {}
+        patient_simulation.meta["patient_id"] = patient_id
+
+        cohort_simulations.append(patient_simulation)
+
+        k1_fit, k2_fit = fit_parameters(patient_simulation, d1=d1, d2=d2)
         fit_error_sq[patient_id, 0] = (k1_fit - k1_patient) ** 2 + (
             k2_fit - k2_patient
         ) ** 2
 
-    cohort_data = pd.concat(cohort_data, ignore_index=True)
-
-    return fit_error_sq.mean() ** 0.5, cohort_data
+    return fit_error_sq.mean() ** 0.5, cohort_simulations
 
 
 def plot_combined_fan(
-    data,
+    cohort_simulations: list[SimulationData],
     rms_error,
     k1_mean,
     k2_mean,
     d1,
     d2,
-    time_col="time",
     file_name="fan_plot_combined.png",
 ):
     """
     Plot activation and cytokine trajectories with population statistics.
 
     Creates a fan plot showing median and IQR (25-75%) for both A(t) and C(t)
-    across a virtual patient cohort.
+    across a virtual patient cohort using pure numpy operations.
 
     Args:
-        data: DataFrame with columns ['patient_id', 'time', 'A', 'C']
+        cohort_simulations: List of SimulationData objects for each patient
         rms_error: RMSE of parameter fitting across cohort
         k1_mean, k2_mean: Mean activation/production rate constants
         d1, d2: Fixed deactivation/clearance rate constants
-        time_col: Name of time column in data
         file_name: Output filename for figure
     """
     import matplotlib.pyplot as plt
 
+    # Stack all patient data into matrices for efficient numpy operations
+    # Assumes all patients have same time points (which they do in our case)
+    time_points = cohort_simulations[0].t
+    num_patients = len(cohort_simulations)
+    num_timepoints = len(time_points)
+
+    # Create matrices: rows = time points, columns = patients
+    A_matrix = np.zeros((num_timepoints, num_patients))
+    C_matrix = np.zeros((num_timepoints, num_patients))
+
+    for i, sim in enumerate(cohort_simulations):
+        A_matrix[:, i] = sim.A
+        C_matrix[:, i] = sim.C
+
     plt.figure(figsize=(8, 6))
 
+    # Compute statistics using numpy (much faster than pandas)
+    data_matrices = {"A": A_matrix, "C": C_matrix}
     colors = {"A": "blue", "C": "red"}
     linestyles = {"A": "-", "C": "--"}
 
-    for value_col in ["A", "C"]:
-        summary = (
-            data.groupby(time_col)[value_col]
-            .agg(
-                median="median",
-                q1=lambda x: np.percentile(x, 25),
-                q3=lambda x: np.percentile(x, 75),
-            )
-            .reset_index()
-        )
+    for variable, matrix in data_matrices.items():
+        # Compute percentiles across patients (axis=1)
+        median = np.median(matrix, axis=1)
+        q1 = np.percentile(matrix, 25, axis=1)
+        q3 = np.percentile(matrix, 75, axis=1)
 
-        color = colors[value_col]
+        color = colors[variable]
 
         plt.fill_between(
-            summary[time_col],
-            summary["q1"],
-            summary["q3"],
+            time_points,
+            q1,
+            q3,
             color=color,
             alpha=0.2,
-            label=f"{value_col} IQR (25-75%)",
+            label=f"{variable} IQR (25-75%)",
         )
 
         plt.plot(
-            summary[time_col],
-            summary["median"],
+            time_points,
+            median,
             color=color,
             linewidth=2.5,
-            linestyle=linestyles[value_col],
-            label=f"{value_col} Median",
+            linestyle=linestyles[variable],
+            label=f"{variable} Median",
         )
 
     plt.xlabel("Time")
@@ -288,13 +331,43 @@ def plot_combined_fan(
     plt.close()
 
 
+def compile_latex_document(tex_file: str = "mdt_toy_summary.tex") -> bool:
+    """
+    Compile LaTeX document to PDF.
+
+    Args:
+        tex_file: Path to the LaTeX source file
+
+    Returns:
+        bool: True if compilation successful, False otherwise
+    """
+    try:
+        print("Compiling LaTeX document...")
+        result = subprocess.run(
+            ["pdflatex", tex_file], capture_output=True, text=True, timeout=30
+        )
+        if result.returncode == 0:
+            pdf_file = tex_file.replace(".tex", ".pdf")
+            print(f"✓ LaTeX document compiled: {pdf_file}")
+            return True
+        else:
+            print(f"LaTeX compilation failed: {result.stderr}")
+            return False
+    except subprocess.TimeoutExpired:
+        print("LaTeX compilation timed out")
+        return False
+    except FileNotFoundError:
+        print("pdflatex not found - install LaTeX to enable compilation")
+        return False
+
+
 if __name__ == "__main__":
     k1_mean = 0.15
     k2_mean = 0.08
     d1 = D1_POPULATION
     d2 = D2_POPULATION
 
-    rmse, cohort_data = perform_cohort_study(
+    rmse, cohort_simulations = perform_cohort_study(
         num_patients=200,
         k1_mean=k1_mean,
         k2_mean=k2_mean,
@@ -305,7 +378,7 @@ if __name__ == "__main__":
     print(f"Cohort fitting RMSE (k1,k2): {rmse:.4f}")
 
     plot_combined_fan(
-        cohort_data,
+        cohort_simulations,
         rmse,
         k1_mean=k1_mean,
         k2_mean=k2_mean,
@@ -313,3 +386,6 @@ if __name__ == "__main__":
         d2=d2,
         file_name="fan_plot_combined.png",
     )
+
+    # Presentation Layer: Compile LaTeX document with updated plot
+    compile_latex_document()

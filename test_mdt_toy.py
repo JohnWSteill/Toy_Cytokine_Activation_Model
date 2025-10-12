@@ -1,4 +1,5 @@
 import mdt_toy
+import numpy as np
 
 
 def test_create_synthetic_data():
@@ -11,9 +12,12 @@ def test_create_synthetic_data():
         noise_level=0.05,
         num_samples=100,
     )
-    assert data.shape == (100, 3)
-    assert all(col in data.columns for col in ["time", "A", "C"])
-    assert data.isnull().sum().sum() == 0
+    assert len(data) == 100
+    assert isinstance(data, mdt_toy.SimulationData)
+    assert len(data.t) == len(data.A) == len(data.C) == 100
+    assert data.meta is not None
+    assert data.meta["k1"] == 0.3
+    assert data.meta["k2"] == 0.5
 
 
 def test_fit_parameters():
@@ -46,3 +50,28 @@ def test_fit_parameters():
     assert (
         abs(k2_fit - k2_truth) < 0.1
     ), f"k2: expected {k2_truth}, got {k2_fit}"
+
+
+def test_simulation_data_properties():
+    """Test SimulationData properties and metadata handling."""
+    # Create simulation data
+    sim_data = mdt_toy.create_synthetic_data(
+        k1=0.3, k2=0.5, num_samples=50, random_seed=42
+    )
+
+    # Test basic properties
+    assert len(sim_data) == 50
+    assert isinstance(sim_data, mdt_toy.SimulationData)
+    assert len(sim_data.t) == len(sim_data.A) == len(sim_data.C) == 50
+
+    # Test metadata
+    assert sim_data.meta is not None
+    assert sim_data.meta["k1"] == 0.3
+    assert sim_data.meta["k2"] == 0.5
+    assert sim_data.meta["d1"] == mdt_toy.D1_POPULATION
+    assert sim_data.meta["d2"] == mdt_toy.D2_POPULATION
+
+    # Test arrays are numpy arrays
+    assert isinstance(sim_data.t, np.ndarray)
+    assert isinstance(sim_data.A, np.ndarray)
+    assert isinstance(sim_data.C, np.ndarray)
