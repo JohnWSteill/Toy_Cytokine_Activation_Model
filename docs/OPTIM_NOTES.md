@@ -1,5 +1,7 @@
 # Profiling and Optimization Notes
 
+*Purpose:* Demonstrate systematic performance analysis of the toy cytokine activation model, from profiling to practical optimization strategies.
+
 We use this codebase as a case study in performance tuning.  First we profile, then we look for improvements in three areas: 
 * Efficiency: minimize unnecessary work inside critical loops. 
 * Parallelism: exploit independent tasks to use multiple cores.
@@ -29,26 +31,21 @@ We first examine the built-in `cProfile` module to examine the Cumulative Time V
 | 2760   | 0.854   | mdt_toy.py:136(residuals)                  |
 
 
-The cumulative time view shows the classic problem with cProfile's hierarchical reporting:
-- Everything appears to take "all the time" because cumulative time includes time spent in called functions
-- `profile_cohort_study` shows 1.075s because it calls everything else
-- `perform_cohort_study` also shows 1.075s for the same reason
-- This makes it hard to identify where actual CPU work is happening
+The cumulative-time view of cProfile can obscure where real CPU work occurs, since parent functions inherit the time of their children. This motivates using a line-level profiler for clearer attribution.
 
-This is exactly why line_profiler is needed for optimization - we need to see line-by-line timing within functions, not just call hierarchy.
 
 ## Line_Profiler Results
 
 Using line_profiler, we can see the actual time spent on each line within key functions. The table below shows the key bottlenecks identified:
 
-| Function:Line#           | Time (ms) | Hits   | Comments                                 |
-| ------------------------ | --------- | ------ | ---------------------------------------- |
-| perform_cohort_study:229 | 1,480     | 50     | fit_parameters call - primary bottleneck |
-| fit_parameters:151       | 1,390     | 1,383  | least_squares call dominates fitting     |
-| fit_parameters:141       | 1,220     | 1,383  | solve_ivp call dominates fitting         |
-| ode_system:58            | 30.2      | 44,602 | Tuple unpacking A, C = y                 |
-| ode_system:59            | 18.5      | 44,602 | dA_dt calculation                        |
-| ode_system:60            | 14.6      | 44,602 | dC_dt calculation                        |
+| Function:Line#           | Cum. Time (ms) | Hits   | Comments                                 |
+| ------------------------ | -------------- | ------ | ---------------------------------------- |
+| perform_cohort_study:229 | 1,480          | 50     | fit_parameters call - primary bottleneck |
+| fit_parameters:151       | 1,390          | 1,383  | least_squares call dominates fitting     |
+| fit_parameters:141       | 1,220          | 1,383  | solve_ivp call dominates least_squares   |
+| ode_system:58            | 30.2           | 44,602 | Tuple unpacking A, C = y                 |
+| ode_system:59            | 18.5           | 44,602 | dA_dt calculation                        |
+| ode_system:60            | 14.6           | 44,602 | dC_dt calculation                        |
 
 **Key Insights**
 
@@ -57,7 +54,7 @@ Using line_profiler, we can see the actual time spent on each line within key fu
 3. **High-Frequency Overhead**: `ode_system` called 44,602 times with 80ms total overhead from Python operations
 4. **Optimization Targets**: 
    - **High Impact**: Reduce `solve_ivp` calls or improve solver efficiency
-   - **Parallelization**: Patient simulation fitting is embarrassingly parallel 
+   - **Parallelization**: Parallelize patient-level fitting 
 
 
 ## Optimization Strategies
@@ -66,11 +63,11 @@ Using line_profiler, we can see the actual time spent on each line within key fu
 
 The primary bottleneck is the ~1,400 `solve_ivp` calls consuming 1.22 seconds. Several strategies could dramatically reduce this overhead:
 
-**Solver Selection**: Currently using the default solver (likely RK45), but our smooth ODE system might benefit from higher-order methods like DOP853 for better accuracy per step, or implicit solvers like Radau for stiff systems. The cytokine dynamics could exhibit stiffness depending on parameter ranges.
+**Solver Selection**: Currently using the default solver (likely `RK45`), but our smooth ODE system might benefit from higher-order methods like `DOP853` for better accuracy per step, or implicit solvers like `Radau` for stiff systems. The cytokine dynamics could exhibit stiffness depending on parameter ranges.
 
-**Smarter Initial Guesses**: The current initial guess `[0.4, 0.3]` is static. We could implement adaptive guessing based on trajectory characteristics - if early timepoints show rapid activation, bias toward higher k1; if cytokine levels plateau quickly, bias toward higher k2. Even simple heuristics like "trajectories above median → increase k1 by 20%" could reduce optimization iterations.
+**Smarter Initial Guesses**: The current initial guess `[0.4, 0.3]` is static. We could implement adaptive guessing based on trajectory characteristics - if early timepoints show rapid activation, bias toward higher `k1`; if cytokine levels plateau quickly, bias toward higher `k2`. Even simple heuristics like "trajectories above median → increase `k1` by 20%" could reduce optimization iterations.
 
-**Relaxed Convergence Tolerances**: The current `ftol=1e-10, xtol=1e-10` is overkill for noisy data. In the presence of measurement noise (0.05 standard deviation), converging to machine precision is counterproductive. Relaxing to `ftol=1e-6` could significantly reduce solver calls while maintaining fit quality for the underlying pedagogical exercise.
+**Relaxed Convergence Tolerances**: The current `ftol=1e-10`, `xtol=1e-10` is overkill for noisy data. In the presence of measurement noise (0.05 standard deviation), converging to machine precision is counterproductive. Relaxing to `ftol=1e-6` could significantly reduce solver calls while maintaining fit quality for the underlying pedagogical exercise.
 
 **Additional Considerations**: Parameter bounds could be tightened based on biological constraints, and we could cache/reuse trajectory computations for similar parameter sets during the optimization search.
 
