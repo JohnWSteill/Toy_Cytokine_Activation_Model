@@ -1,5 +1,5 @@
-import mdt_toy
 import numpy as np
+import mdt_toy
 
 
 def test_create_synthetic_data():

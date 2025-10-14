@@ -231,13 +231,13 @@ def perform_cohort_study(
 
 
 def plot_combined_fan(
-    cohort_simulations: list[SimulationData],
+    cohort_simulations,
     rms_error,
     k1_mean,
     k2_mean,
     d1,
     d2,
-    file_name="fan_plot_combined.png",
+    file_path="fan_plot_combined.png",
 ):
     """
     Plot activation and cytokine trajectories with population statistics.
@@ -250,7 +250,7 @@ def plot_combined_fan(
         rms_error: RMSE of parameter fitting across cohort
         k1_mean, k2_mean: Mean activation/production rate constants
         d1, d2: Fixed deactivation/clearance rate constants
-        file_name: Output filename for figure
+        file_path: Full path where to save the figure
     """
     import matplotlib.pyplot as plt
 
@@ -327,28 +327,40 @@ def plot_combined_fan(
     )
 
     plt.tight_layout()
-    plt.savefig(file_name, dpi=300, bbox_inches="tight")
+    plt.savefig(file_path, dpi=300, bbox_inches="tight")
     plt.close()
 
 
-def compile_latex_document(tex_file: str = "mdt_toy_summary.tex") -> bool:
+def compile_latex_document(tex_file_path: str) -> bool:
     """
     Compile LaTeX document to PDF.
 
     Args:
-        tex_file: Path to the LaTeX source file
+        tex_file_path: Full path to the LaTeX source file
 
     Returns:
         bool: True if compilation successful, False otherwise
     """
     try:
-        print("Compiling LaTeX document...")
+        from pathlib import Path
+
+        # Convert to Path object and extract components
+        tex_path = Path(tex_file_path)
+        tex_dir = tex_path.parent
+        tex_filename = tex_path.name
+
+        print(f"Compiling LaTeX document: {tex_filename}")
+        # Run pdflatex from the tex file's directory
         result = subprocess.run(
-            ["pdflatex", tex_file], capture_output=True, text=True, timeout=30
+            ["pdflatex", tex_filename],
+            cwd=tex_dir,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         if result.returncode == 0:
-            pdf_file = tex_file.replace(".tex", ".pdf")
-            print(f"✓ LaTeX document compiled: {pdf_file}")
+            pdf_path = tex_path.with_suffix(".pdf")
+            print(f"✓ LaTeX document compiled: {pdf_path}")
             return True
         else:
             print(f"LaTeX compilation failed: {result.stderr}")
@@ -377,6 +389,14 @@ if __name__ == "__main__":
     )
     print(f"Cohort fitting RMSE (k1,k2): {rmse:.4f}")
 
+    # Calculate paths relative to this source file
+    from pathlib import Path
+
+    src_dir = Path(__file__).parent
+    docs_dir = src_dir.parent / "docs"
+    plot_path = docs_dir / "fan_plot_combined.png"
+    tex_path = docs_dir / "mdt_toy_summary.tex"
+
     plot_combined_fan(
         cohort_simulations,
         rmse,
@@ -384,8 +404,8 @@ if __name__ == "__main__":
         k2_mean=k2_mean,
         d1=d1,
         d2=d2,
-        file_name="fan_plot_combined.png",
+        file_path=plot_path,
     )
 
     # Presentation Layer: Compile LaTeX document with updated plot
-    compile_latex_document()
+    compile_latex_document(tex_path)
