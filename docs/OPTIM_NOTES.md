@@ -2,12 +2,7 @@
 
 *Purpose:* Demonstrate systematic performance analysis of the toy cytokine activation model, from profiling to practical optimization strategies.
 
-We use this codebase as a case study in performance tuning.  First we profile, then we look for improvements in three areas: 
-* Efficiency: minimize unnecessary work inside critical loops. 
-* Parallelism: exploit independent tasks to use multiple cores.
-* Compilation: offload hot numeric kernels to compiled code when pure Python becomes the bottleneck. 
-
-Each step is meant to demonstrate practical, measurable gains.
+We use this codebase as a case study in performance tuning.  First we profile, then look for improvements.
 
 ## Profiling
 
@@ -50,12 +45,7 @@ Using line_profiler, we can see the actual time spent on each line within key fu
 **Key Insights**
 
 1. **Primary Bottleneck**: 1.48 seconds (97% of total execution time) spent in `fit_parameters` calls
-2. **ODE Solver Dominance**: 1.22-1.23 seconds spent in `solve_ivp` calls across ~1,400 invocations  
-3. **High-Frequency Overhead**: `ode_system` called 44,602 times with 80ms total overhead from Python operations
-4. **Optimization Targets**: 
-   - **High Impact**: Reduce `solve_ivp` calls or improve solver efficiency
-   - **Parallelization**: Parallelize patient-level fitting 
-
+2. **ODE Solver Dominance**: 1.22-1.23 seconds spent in `solve_ivp` calls across ~1,400 invocations 
 
 ## Optimization Strategies
 
@@ -80,3 +70,13 @@ The cohort study represents a textbook embarrassingly parallel problem - each pa
 **Implementation Strategy**: The current `perform_cohort_study()` loop would be refactored to create a list of patient simulation data, then use `pool.map(fit_single_patient, patient_data_list)` where `fit_single_patient()` encapsulates the `fit_parameters()` call for one patient. Since each worker process needs access to the ODE system and fitting functions, we'd need to ensure proper module imports in the worker processes. The main process would collect results and compute the final RMSE. On a modern multi-core machine, this could provide near-linear speedup (4x on 4 cores, 8x on 8 cores) since the computational work far exceeds the inter-process communication overhead.
 
 
+## Summary
+
+Profiling revealed that >95% of execution time is dominated by repeated ODE solves within `fit_parameters()`. Future iterations will benchmark solver alternatives and parallelization strategies to quantify gains.
+
+| Category             | Strategy                       | Expected Impact |
+| -------------------- | ------------------------------ | --------------- |
+| Solver tuning        | Use DOP853 or relax tolerances | High            |
+| Parallelization      | Multi-core fitting             | High            |
+| Adaptive guessing    | Improve initial parameters     | Medium          |
+| Caching trajectories | Avoid redundant solves         | Medium          |
