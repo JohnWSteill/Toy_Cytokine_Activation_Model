@@ -2,7 +2,7 @@ import numpy as np
 import mdt_toy
 
 
-def test_create_synthetic_data():
+def test_create_synthetic_data() -> None:
     data = mdt_toy.create_synthetic_data(
         A_0=0.2,
         C_0=0.4,
@@ -20,7 +20,7 @@ def test_create_synthetic_data():
     assert data.meta["k2"] == 0.5
 
 
-def test_fit_parameters():
+def test_fit_parameters() -> None:
     # True patient-specific parameters
     k1_truth = 0.3
     k2_truth = 0.5
@@ -52,7 +52,7 @@ def test_fit_parameters():
     ), f"k2: expected {k2_truth}, got {k2_fit}"
 
 
-def test_simulation_data_properties():
+def test_simulation_data_properties() -> None:
     """Test SimulationData properties and metadata handling."""
     # Create simulation data
     sim_data = mdt_toy.create_synthetic_data(

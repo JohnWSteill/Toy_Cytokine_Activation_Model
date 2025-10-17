@@ -4,6 +4,7 @@ import numpy as np
 import subprocess
 from dataclasses import dataclass
 from typing import Any
+from pathlib import Path
 
 # Population constants (fixed across all patients)
 D1_POPULATION = 0.2  # Deactivation rate constant
@@ -13,6 +14,14 @@ K_C = 1.0  # Half-saturation constant (scaled)
 # Default initial conditions
 A_0_DEFAULT = 0.1
 C_0_DEFAULT = 0.6
+
+# PATH stuff
+SCRIPT_DIR = Path(__file__).resolve().parent
+DATA_DIR = SCRIPT_DIR / "data"
+RESULTS_DIR = SCRIPT_DIR / "results"
+DOCS_DIR = Path(__file__).parent.parent / "docs"
+PLOT_OUTPUT = DOCS_DIR / "fan_plot_combined.png"
+TEX_OUTPUT = DOCS_DIR / "mdt_toy_summary.tex"
 
 
 @dataclass
@@ -34,7 +43,15 @@ class SimulationData:
         return len(self.t)
 
 
-def ode_system(t, y, k1, k2, d1=D1_POPULATION, d2=D2_POPULATION, K_C=K_C):
+def ode_system(
+    t: float,
+    y: np.ndarray,
+    k1: float,
+    k2: float,
+    d1: float = D1_POPULATION,
+    d2: float = D2_POPULATION,
+    K_C: float = K_C,
+) -> list[float]:
     """
     Coupled ODEs for immune activation and cytokine dynamics.
 
@@ -61,16 +78,16 @@ def ode_system(t, y, k1, k2, d1=D1_POPULATION, d2=D2_POPULATION, K_C=K_C):
 
 
 def create_synthetic_data(
-    A_0=A_0_DEFAULT,
-    C_0=C_0_DEFAULT,
-    k1=0.5,
-    k2=0.3,
-    d1=D1_POPULATION,
-    d2=D2_POPULATION,
-    dt=0.1,
-    noise_level=0.01,
-    num_samples=100,
-    random_seed=None,
+    A_0: float = A_0_DEFAULT,
+    C_0: float = C_0_DEFAULT,
+    k1: float = 0.5,
+    k2: float = 0.3,
+    d1: float = D1_POPULATION,
+    d2: float = D2_POPULATION,
+    dt: float = 0.1,
+    noise_level: float = 0.01,
+    num_samples: int = 100,
+    random_seed: int | None = None,
 ) -> SimulationData:
     """
     Generate synthetic time-series data from the immune activation model.
@@ -118,7 +135,9 @@ def create_synthetic_data(
     return SimulationData(t=solution.t, A=A, C=C, meta=meta)
 
 
-def fit_parameters(data: SimulationData, d1=D1_POPULATION, d2=D2_POPULATION):
+def fit_parameters(
+    data: SimulationData, d1: float = D1_POPULATION, d2: float = D2_POPULATION
+) -> tuple[float, float]:
     """
     Fit patient-specific parameters (k1, k2) to observed data.
 
@@ -133,7 +152,12 @@ def fit_parameters(data: SimulationData, d1=D1_POPULATION, d2=D2_POPULATION):
         Tuple of (k1, k2) fitted parameters
     """
 
-    def residuals(params, t, A_obs, C_obs):
+    def residuals(
+        params: tuple[float, float],
+        t: np.ndarray,
+        A_obs: np.ndarray,
+        C_obs: np.ndarray,
+    ) -> np.ndarray:
         k1, k2 = params
         sol = solve_ivp(
             lambda t, y: ode_system(t, y, k1, k2, d1, d2),
@@ -158,17 +182,17 @@ def fit_parameters(data: SimulationData, d1=D1_POPULATION, d2=D2_POPULATION):
 
 
 def perform_cohort_study(
-    num_patients=100,
-    param_variability=0.33,
-    k1_mean=0.5,
-    k2_mean=0.3,
-    d1=D1_POPULATION,
-    d2=D2_POPULATION,
-    dt=0.1,
-    noise_level=0.05,
-    num_samples=100,
-    random_seed=42,
-):
+    num_patients: int = 100,
+    param_variability: float = 0.33,
+    k1_mean: float = 0.5,
+    k2_mean: float = 0.3,
+    d1: float = D1_POPULATION,
+    d2: float = D2_POPULATION,
+    dt: float = 0.1,
+    noise_level: float = 0.05,
+    num_samples: int = 100,
+    random_seed: int | None = None,
+) -> tuple[float, list[SimulationData]]:
     """
     Perform a virtual cohort study of patients with variable parameters.
 
@@ -186,14 +210,14 @@ def perform_cohort_study(
         random_seed: Random seed for reproducibility
 
     Returns:
-        Tuple: (rmse, cohort_simulations)
+        Tuple: (rmse, cohort_sims)
             - rmse: Root mean squared error of parameter fits
-            - cohort_simulations: List of SimulationData objects per patient
+            - cohort_sims: List of SimulationData objects per patient
     """
     if random_seed is not None:
         np.random.seed(random_seed)
 
-    cohort_simulations = []
+    cohort_sims = []
     fit_error_sq = np.zeros((num_patients, 1))
 
     for patient_id in range(num_patients):
@@ -204,7 +228,7 @@ def perform_cohort_study(
             1 + np.random.uniform(-param_variability, param_variability)
         )
 
-        patient_simulation = create_synthetic_data(
+        patient_sim = create_synthetic_data(
             k1=k1_patient,
             k2=k2_patient,
             d1=d1,
@@ -216,29 +240,28 @@ def perform_cohort_study(
         )
 
         # Add patient_id to metadata
-        if patient_simulation.meta is None:
-            patient_simulation.meta = {}
-        patient_simulation.meta["patient_id"] = patient_id
+        if patient_sim.meta is None:
+            patient_sim.meta = {}
+        patient_sim.meta["patient_id"] = patient_id
 
-        cohort_simulations.append(patient_simulation)
+        cohort_sims.append(patient_sim)
 
-        k1_fit, k2_fit = fit_parameters(patient_simulation, d1=d1, d2=d2)
+        k1_fit, k2_fit = fit_parameters(patient_sim, d1=d1, d2=d2)
         fit_error_sq[patient_id, 0] = (k1_fit - k1_patient) ** 2 + (
             k2_fit - k2_patient
         ) ** 2
 
-    return fit_error_sq.mean() ** 0.5, cohort_simulations
+    return fit_error_sq.mean() ** 0.5, cohort_sims
 
 
 def plot_combined_fan(
-    cohort_simulations,
-    rms_error,
-    k1_mean,
-    k2_mean,
-    d1,
-    d2,
-    file_path="fan_plot_combined.png",
-):
+    cohort_sims: list[SimulationData],
+    rms_error: float,
+    k1_mean: float,
+    k2_mean: float,
+    d1: float,
+    d2: float,
+) -> None:
     """
     Plot activation and cytokine trajectories with population statistics.
 
@@ -246,25 +269,25 @@ def plot_combined_fan(
     across a virtual patient cohort using pure numpy operations.
 
     Args:
-        cohort_simulations: List of SimulationData objects for each patient
+        cohort_sims: List of SimulationData objects for each patient
         rms_error: RMSE of parameter fitting across cohort
         k1_mean, k2_mean: Mean activation/production rate constants
         d1, d2: Fixed deactivation/clearance rate constants
-        file_path: Full path where to save the figure
+        file_name: Name of the output figure file
     """
     import matplotlib.pyplot as plt
 
     # Stack all patient data into matrices for efficient numpy operations
     # Assumes all patients have same time points (which they do in our case)
-    time_points = cohort_simulations[0].t
-    num_patients = len(cohort_simulations)
+    time_points = cohort_sims[0].t
+    num_patients = len(cohort_sims)
     num_timepoints = len(time_points)
 
     # Create matrices: rows = time points, columns = patients
     A_matrix = np.zeros((num_timepoints, num_patients))
     C_matrix = np.zeros((num_timepoints, num_patients))
 
-    for i, sim in enumerate(cohort_simulations):
+    for i, sim in enumerate(cohort_sims):
         A_matrix[:, i] = sim.A
         C_matrix[:, i] = sim.C
 
@@ -327,11 +350,11 @@ def plot_combined_fan(
     )
 
     plt.tight_layout()
-    plt.savefig(file_path, dpi=300, bbox_inches="tight")
+    plt.savefig(PLOT_OUTPUT, dpi=300, bbox_inches="tight")
     plt.close()
 
 
-def compile_latex_document(tex_file_path: str) -> bool:
+def compile_latex_document() -> bool:
     """
     Compile LaTeX document to PDF.
 
@@ -342,24 +365,18 @@ def compile_latex_document(tex_file_path: str) -> bool:
         bool: True if compilation successful, False otherwise
     """
     try:
-        from pathlib import Path
 
-        # Convert to Path object and extract components
-        tex_path = Path(tex_file_path)
-        tex_dir = tex_path.parent
-        tex_filename = tex_path.name
-
-        print(f"Compiling LaTeX document: {tex_filename}")
+        print(f"Compiling LaTeX document: {TEX_OUTPUT.name}")
         # Run pdflatex from the tex file's directory
         result = subprocess.run(
-            ["pdflatex", tex_filename],
-            cwd=tex_dir,
+            ["pdflatex", TEX_OUTPUT.name],
+            cwd=TEX_OUTPUT.parent,
             capture_output=True,
             text=True,
             timeout=30,
         )
         if result.returncode == 0:
-            pdf_path = tex_path.with_suffix(".pdf")
+            pdf_path = TEX_OUTPUT.with_suffix(".pdf")
             print(f"✓ LaTeX document compiled: {pdf_path}")
             return True
         else:
@@ -379,7 +396,7 @@ if __name__ == "__main__":
     d1 = D1_POPULATION
     d2 = D2_POPULATION
 
-    rmse, cohort_simulations = perform_cohort_study(
+    rmse, cohort_sims = perform_cohort_study(
         num_patients=200,
         k1_mean=k1_mean,
         k2_mean=k2_mean,
@@ -389,23 +406,9 @@ if __name__ == "__main__":
     )
     print(f"Cohort fitting RMSE (k1,k2): {rmse:.4f}")
 
-    # Calculate paths relative to this source file
-    from pathlib import Path
-
-    src_dir = Path(__file__).parent
-    docs_dir = src_dir.parent / "docs"
-    plot_path = docs_dir / "fan_plot_combined.png"
-    tex_path = docs_dir / "mdt_toy_summary.tex"
-
     plot_combined_fan(
-        cohort_simulations,
-        rmse,
-        k1_mean=k1_mean,
-        k2_mean=k2_mean,
-        d1=d1,
-        d2=d2,
-        file_path=plot_path,
+        cohort_sims, rmse, k1_mean=k1_mean, k2_mean=k2_mean, d1=d1, d2=d2
     )
 
     # Presentation Layer: Compile LaTeX document with updated plot
-    compile_latex_document(tex_path)
+    compile_latex_document()
